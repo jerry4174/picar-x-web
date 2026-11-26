@@ -33,8 +33,7 @@ import subprocess
 import uuid
 import numpy as np
 from picarx.stt import Vosk
-from picarx.tts import Pico2Wave
-
+from picarx.tts import Piper
 
 
 
@@ -46,7 +45,7 @@ from picarx.tts import Pico2Wave
 # socket.setdefaulttimeout(10)
 
 # Set ALSA sound hardware volume to maximum 0dB gain
-os.system('amixer -c sndrpihifiberry sset "robot-hat speaker" 94% > /dev/null 2>&1')
+os.system('amixer -c sndrpihifiberry sset "robot-hat speaker" 90% > /dev/null 2>&1')
 
 app = Flask(__name__)
 
@@ -71,11 +70,12 @@ SOUND_HORN = '/home/jiri/picar-web/sounds/horn.wav'
 
 # =====================================================
 # Speak and Voice Recognition
+# Start AlsaMixer and select correct sound car (F6)
+# to <robot-hat-server> "hifiberry"!
 # =====================================================
 stt = Vosk(language="en-us")
-tts = Pico2Wave()
-tts.set_lang('en-US')
-
+tts = Piper()
+tts.set_model("en_US-amy-medium")
 
 
 # =====================================================
@@ -83,10 +83,7 @@ tts.set_lang('en-US')
 # =====================================================
 
 px = Picarx()
-
 speed = 40
-
-
 lock = threading.Lock()
 
 # =====================================================
@@ -105,39 +102,6 @@ cliff_stop = False
 # "stopped", "forward", "backward"
 motion_state = "stopped"
 
-# =====================================================
-# Audio Speed Control
-# =====================================================
-
-def speak_with_speed(text, speed_factor=0.9, wait=True):
-    tag = uuid.uuid4().hex[:8]
-    wav_file = f"/tmp/pico_{tag}.wav"
-    mod_file = f"/tmp/pico_mod_{tag}.wav"
-
-    try:
-        subprocess.run(["pico2wave", "-w", wav_file, text], check=True)
-        subprocess.run(
-            ["sox", wav_file, mod_file, "tempo", "-s", str(speed_factor)],
-            check=True
-        )
-
-        proc = subprocess.Popen(
-            ["aplay", "-D", "robothat", mod_file],
-            stdout=subprocess.DEVNULL,
-            stderr=subprocess.DEVNULL
-        )
-        if wait:
-            proc.wait()
-    except Exception as e:
-        print(f"Speech/SoX error: {e}", flush=True)
-    finally:
-        for f in (wav_file, mod_file):
-            if os.path.exists(f):
-                try:
-                    os.remove(f)
-                except OSError:
-                    pass
-
 
 # =====================================================
 # Voice ControlThe DOG Motion
@@ -148,8 +112,8 @@ def voice_control():
             # --- wait for wake word once ---
             stt.wait_until_heard(WAKE_WORDS)
             print("Wake word detected. Listening for commands... (say 'sleep' to pause)")
-        #    tts.say("I am here, I am your robot car")
-            speak_with_speed("Hello! I am here, I am your robot car.", speed_factor=0.5)
+            tts.say("I am ready. Tell me what you want, please")
+        #    speak_with_speed("Hello! I am here, I am your robot car.", speed_factor=0.5)
 
             # --- command loop: multiple commands after one wake ---
             while True:
@@ -175,6 +139,14 @@ def voice_control():
                 elif "horn" in text or "sound" in text:
                     play_warning_beep(SOUND_HORN)
 
+                elif "dog" in text:
+                    play_warning_beep(SOUND_DOG)
+
+
+                elif "love" in text or "fuck" in text:
+                    tts.say("That I do not understand, you bloody bastard!")
+
+
                 elif "forward" in text:
                     px.set_dir_servo_angle(0)
                     px.forward(30);
@@ -184,13 +156,15 @@ def voice_control():
 
 
                 elif "reverse" in text or "back" in text:
+                    tts.say("Coming back")
                     px.set_dir_servo_angle(0)
                     px.backward(30);
-                    time.sleep(1);
+                    time.sleep(2);
                     px.stop()
 
                 elif "go" in text:
                     px.set_dir_servo_angle(0)
+                    tts.say("I am driving")
 
                     # Drive forward for 3 seconds, but check safety and allow breaking out early
                     start_time = time.time()
@@ -204,6 +178,7 @@ def voice_control():
                     stop()  # Safely stop motors
 
                 elif "left" in text:
+                    tts.say("to the left")
                     px.set_dir_servo_angle(-25)
                     px.forward(30);
                     time.sleep(1)
@@ -211,6 +186,7 @@ def voice_control():
                     px.set_dir_servo_angle(0)
 
                 elif "right" in text:
+                    tts.say("to the right")
                     px.set_dir_servo_angle(25)
                     px.forward(30);
                     time.sleep(1)
@@ -860,8 +836,7 @@ if __name__ == "__main__":
     print(f"Safety distance: {SAFETY_DISTANCE} cm")
     print("")
     print('Say "wake up" to wake me up! Then say: forward / reverse / left / right. Say "sleep" to stop listening.')
- #   tts.say("Hello! I am your Robot car.")
-    speak_with_speed("Hello! I am your Robot car.", speed_factor=0.5, wait=True)
+    tts.say("Hello! I am your Robot car.")
     play_warning_beep(SOUND_START)
 
 
